@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Lead Processing Engine</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #1f2937; }
+    h1 { margin-bottom: .25rem; }
+    p.muted { color: #6b7280; margin-top: 0; }
+    form, .actions { margin: 1rem 0 2rem; }
+    button, a.button { background: #1f6feb; color: white; border: 0; padding: .6rem 1.2rem;
+             border-radius: 6px; font-size: 1rem; cursor: pointer;
+             text-decoration: none; display: inline-block; }
+    button:hover, a.button:hover { background: #1858c4; }
+    a.button.secondary { background: #047857; }
+    a.button.secondary:hover { background: #036249; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #e5e7eb; padding: .6rem .75rem; text-align: left;
+             vertical-align: top; font-size: .9rem; }
+    th { background: #f3f4f6; }
+    .score { font-weight: 600; text-align: center; }
+    .flash { background: #ecfdf5; border: 1px solid #a7f3d0; padding: .75rem 1rem;
+             border-radius: 6px; margin-bottom: 1rem; color: #065f46; }
+    .flash.error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .status { padding: .6rem 1rem; border-radius: 6px; margin-bottom: 1rem;
+              font-size: .9rem; }
+    .status.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .status.warn { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; }
+    code { background: #f3f4f6; padding: .1rem .35rem; border-radius: 4px;
+           font-size: .85em; }
+  </style>
+</head>
+<body>
+  <h1>Lead Processing Engine</h1>
+  <p class="muted">Fetch new construction leads from Gmail, analyze with Gemini,
+     and log to Google Sheets.</p>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="flash {{ category }}">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {% if connected %}
+    <div class="status ok">Google account connected.</div>
+    <form method="post" action="{{ url_for('process_leads') }}">
+      <button type="submit">Process New Leads</button>
+    </form>
+  {% else %}
+    <div class="status warn">
+      Google account not connected. Make sure <code>{{ redirect_uri }}</code>
+      is registered as an authorized redirect URI on your OAuth client in
+      Google Cloud Console, then click the button below.
+    </div>
+    <div class="actions">
+      <a class="button secondary" href="{{ url_for('authorize') }}">Connect Google account</a>
+    </div>
+  {% endif %}
+
+  {% if results %}
+    <h2>Processed {{ results|length }} lead(s)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>From</th>
+          <th>Subject</th>
+          <th>Summary</th>
+          <th>Score</th>
+          <th>Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in results %}
+          <tr>
+            <td>{{ r.lead.from }}</td>
+            <td>{{ r.lead.subject }}</td>
+            <td>{{ r.summary }}</td>
+            <td class="score">{{ r.score.score }}</td>
+            <td>{{ r.score.reason }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</body>
+</html>
