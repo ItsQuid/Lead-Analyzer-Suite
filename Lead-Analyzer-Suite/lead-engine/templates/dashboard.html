@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Multi-Lead Hub</title>
+  <style>
+    :root { color-scheme: light; --ink:#172033; --muted:#647084; --line:#dde3ec; --panel:#f8fafc; --brand:#0f766e; --blue:#2563eb; --warn:#b45309; --good:#047857; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); background: #ffffff; }
+    header { border-bottom: 1px solid var(--line); padding: 24px clamp(18px, 4vw, 48px); }
+    h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.4rem); letter-spacing: 0; }
+    .muted { color: var(--muted); margin: 6px 0 0; max-width: 780px; }
+    main { padding: 22px clamp(18px, 4vw, 48px) 44px; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
+    button, .button { background: var(--blue); color: white; border: 0; padding: 10px 16px; border-radius: 6px; font-size: .95rem; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; min-height: 40px; }
+    button:hover, .button:hover { filter: brightness(.94); }
+    .button.secondary { background: var(--brand); }
+    .status, .flash { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font-size: .92rem; }
+    .ok { background: #ecfdf5; border-color: #a7f3d0; color: var(--good); }
+    .warn { background: #fff7ed; border-color: #fed7aa; color: var(--warn); }
+    .error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .summary-row { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 10px; margin: 18px 0; }
+    .metric { border: 1px solid var(--line); border-radius: 6px; padding: 12px; background: var(--panel); }
+    .metric b { display: block; font-size: 1.45rem; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+    table { border-collapse: collapse; width: 100%; min-width: 980px; }
+    th, td { border-bottom: 1px solid var(--line); padding: 12px; text-align: left; vertical-align: top; font-size: .9rem; }
+    th { background: var(--panel); color: #334155; font-weight: 700; }
+    tr:last-child td { border-bottom: 0; }
+    .score { font-weight: 800; text-align: center; font-size: 1rem; }
+    .drafted { color: var(--good); font-weight: 700; }
+    .pending { color: var(--muted); }
+    code { background: #eef2f7; padding: 2px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+    @media (max-width: 760px) { .summary-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Multi-Lead Hub</h1>
+    <p class="muted">Latest 20 Gmail leads, persistent scoring, and automatic Gmail drafts for qualified opportunities.</p>
+  </header>
+
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <div class="toolbar">
+      {% if connected and db_configured %}
+        <form method="post" action="{{ url_for('process_leads') }}">
+          <button type="submit">Process Latest Leads</button>
+        </form>
+      {% elif connected %}
+        <div class="status warn">Postgres is not configured. Add <code>DATABASE_URL</code> in Vercel before processing.</div>
+      {% else %}
+        <a class="button secondary" href="{{ url_for('authorize') }}">Connect Google</a>
+      {% endif %}
+
+      {% if connected %}
+        <div class="status ok">Google connected</div>
+      {% else %}
+        <div class="status warn">Register <code>{{ redirect_uri }}</code> in Google Cloud, then connect Google.</div>
+      {% endif %}
+    </div>
+
+    {% set qualified = results | selectattr("score", "ge", 4) | list %}
+    {% set drafted = results | selectattr("draft_id") | list %}
+    <section class="summary-row" aria-label="Lead totals">
+      <div class="metric"><span class="muted">Stored leads</span><b>{{ results|length }}</b></div>
+      <div class="metric"><span class="muted">Qualified</span><b>{{ qualified|length }}</b></div>
+      <div class="metric"><span class="muted">Drafts ready</span><b>{{ drafted|length }}</b></div>
+      <div class="metric"><span class="muted">Model</span><b>gpt-4o-mini</b></div>
+    </section>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>From</th>
+            <th>Subject</th>
+            <th>Summary</th>
+            <th>Score</th>
+            <th>Reason</th>
+            <th>Draft</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in results %}
+            <tr>
+              <td>{{ r.email_date or r.created_at }}</td>
+              <td>{{ r.sender }}</td>
+              <td>{{ r.subject }}</td>
+              <td>{{ r.summary }}</td>
+              <td class="score">{{ r.score }}</td>
+              <td>{{ r.reason }}</td>
+              <td>
+                {% if r.draft_id %}
+                  <span class="drafted">Created</span><br><small>{{ r.draft_subject }}</small>
+                {% elif r.score and r.score >= 4 %}
+                  <span class="pending">Queued on next run</span>
+                {% else %}
+                  <span class="pending">Not qualified</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="7">No leads stored yet. Connect Google and process the latest leads.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>
